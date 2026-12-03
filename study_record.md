@@ -27,7 +27,7 @@ d. docker images
 
 | 출력 항목	| 의미 |
 | REPOSITORY | 이미지 이름 |
-| TAG | 이미지 버전 등을 구분하는 표시 |
+| TAG | 이미지 버전 등을 구분하는 표시 |ㅎ
 | IMAGE ID | 이미지 고유 식별 번호 |
 | CREATED | 이미지 생성 시점 |
 | SIZE | 이미지 크기 |
@@ -37,3 +37,14 @@ d. docker images
 | ls | List	| 디렉토리 내부의 파일 및 폴더 목록 조회 |
 | -l | Long format | 소유자, 권한, 파일 크기 등 상세 정보 출력 |
 | -a | All | 숨김 파일까지 모두 출력 |
+
+### 2) ubuntu 
+a. 우분투 이미지 다운로드 : docker pull --platform linux/amd64 ubuntu:22.04
+- docker : Docker 제어 명령어
+- pull : 원격 이미지 저장소에서 이미지를 다운로드
+- --platform : 사용할 운영체제 및 CPU 아키텍처 지정
+- linux	: Linux 운영체제
+- amd64	: x86-64 CPU 아키텍처
+- ubuntu : 다운로드할 이미지 이름
+- :	&rarr 이미지 이름과 태그를 구분하는 기호
+- 22.04	: Ubuntu 이미지의 버전 태그
