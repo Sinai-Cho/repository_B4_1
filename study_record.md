@@ -74,6 +74,13 @@ docker run -dit \
   - bash : Bourne Again Shell. 실행할 명령어 해석기
   - \ : 명령어가 다음 줄까지 이어진다는 의미
 
+  - 참고
+  docker run : 새로운 컨테이너 생성 및 실행
+  docker stop : 기존 컨테이너 중지
+  docker start : 중지된 컨테이너 다시 실행
+  docker restart : 기존 컨테이너 중지 후 다시 실행
+  docker exec	: 실행 중인 컨테이너 내부에서 명령어 실행
+
 - docker의 포트 매핑과 컨테이너 내부의 방화벽 설정은 별개의 작업이므로 포트번호를 지정하는 것은 동일한 의미의 작업이 아님을 기억할 것
 
 - 컨테이너 진입 명령어  : docker exec -it agent-b4-1 bash
@@ -103,6 +110,82 @@ docker run -dit \
 변경 후 : PermitRootLogin no
 - ssh 서비스 재시작 명령어 : service ssh restart
 - ssh 포트 상태 확인 명령어 : ss -tulnp | grep sshd
+  - ss : Socket Statistics. 네트워크 소켓 상태 조회
+  - -t : TCP 소켓 조회
+  - -u : UDP 소켓 조회
+  - -l : Listening. 접속 대기 상태 조회
+  - -n : Numeric. 포트를 숫자로 표시
+  - -p : Processes. 프로세스 정보 표시
+  - \| : Pipe. 앞 명령어의 결과를 뒤 명령어로 전달
+  - grep sshd	: SSH 서버 관련 결과만 검색
+
+- 참고로 tcp/udp는 프로토콜의 한 종류로, 연속된 바이트 스트림 단위로 움직이는게 tcp, 패킷 단위로 움직이는게 udp. tcp는 연결 확인 작업, 누락된 데이터가 있다면 재전송&순서맞추기 등의 작업을 진행하므로 상대적 속도가 느린반면 신뢰성이 높다. udp는 연결 과정없이 바로 전송하고 손실이나 순서를 고려하지 않는다.
+
+### 5) ufw(방화벽) 설정
+- 방화벽 상태 확인 명령어 : ufw status verbose
+  - ufw	: Uncomplicated Firewall. 방화벽 관리 도구
+  - status : 현재 방화벽 상태 조회
+  - verbose	: 상세 정보까지 출력
+- 방화벽 인바우드 차단 : ufw default deny incoming
+- 방화벽 아웃바운드 허용 : ufw default allow outgoing
+- 인바운드 허용 포트 설정 : ufw allow 20022/tcp
+                      ufw allow 15034/tc
+- 방화벽 홠헝화 : ufw enable
+- 방화벽에 허용된 규칙 번호 확인 : ufw status numbered (방화벽 규칙에 번호를 붙여서 출력)
+
+### 6) 계정 및 그룹 생성
+- 생성해야 할 2개 그룹 존재 여부 확인 명령어
+  - getent passwd agent-admin agent-dev agent-test
+  - getent group agent-common agent-core
+- 그룹 생성 명령어 : groupadd agent-common(agent-core)
+- 생성된 그룹 확인 명령어 : getent group agent-common agent-core
+  - 해당 명령어로 생성하면 각 그룹의 GID(그룹 id) 확인된다.
+
+- 계정 3개 생성 명령어
+  - useradd -m -s /bin/bash agent-test
+  - useradd -m -s /bin/bash agent-admin
+  - useradd -m -s /bin/bash agent-dev
+- 3개 계정 그룹 소속 정하기
+  - usermod -aG agent-common,agent-core agent-admin
+  - usermod -aG agent-common,agent-core agent-dev
+  - usermod -aG agent-common agent-test     
+
+    - user : 사용자
+    - add	: 추가
+    - useradd	: 새로운 사용자 계정 생성
+    - -m : Create Home. 사용자 홈 디렉토리 생성
+    - -s : Shell. 사용자의 기본 로그인 셸 지정
+    - /bin/bash	Bash : 셸의 실행 경로
+    - agent-admin 등	생성할 사용자 계정명
+
+### 7) 디렉토리 생성 및 권한 설계
+- 앱 기본 디렉토리 생성 : mkdir -p /home/agent-admin/agent-app
+- 업로드 디렉토리 생성 : mkdir -p /home/agent-admin/agent-app/upload_files
+- api 키 저장 디렉토리 생성 : mkdir -p /home/agent-admin/agent-app/api_keys
+- monitor.sh 스크립트 디렉토리 생성 : mkdir -p /home/agent-admin/agent-app/bin
+- 로그 저장용 디렉토리 생성 : mkdir -p /var/log/agent-app
+
+- 기본 디렉토리 소유자 및 그룹 설정 : chown agent-admin:agent-common /home/agent-admin/agent-app
+  - 소유자: agent-admin
+  - 소유 그룹: agent-common
+  - 변경 목적: 운영 계정이 관리하고 협업 그룹이 접근할 수 있도록 구성
+- 업로드 디렉토리 소유자 및 그룹 설정 : chown agent-admin:agent-common /home/agent-admin/agent-app/upload_files
+  - 소유자: agent-admin
+  - 소유 그룹: agent-common
+  - 변경 목적: admin, dev, test가 공동으로 사용
+- 보안키 디렉토리 소유자 및 그룹 설정 : chown agent-admin:agent-core /home/agent-admin/agent-app/api_keys
+  - 소유자: agent-admin
+  - 소유 그룹: agent-core
+  - 변경 목적: admin과 dev만 사용할 수 있도록 구성
+- monior.sh 소유자 및 그룹 설정 : chown agent-dev:agent-core /home/agent-admin/agent-app/bin
+  - 소유자: agent-dev
+  - 소유 그룹: agent-core
+  - 변경 목적: dev가 monitor.sh를 작성하고 admin이 실행하도록 구성
+- 로그용 디렉토리 소유자 및 그룹 설정 : chown agent-admin:agent-core /var/log/agent-app
+  - 소유자: agent-admin
+  - 소유 그룹: agent-core
+  - 변경 목적: admin과 dev만 로그에 접근하도록 구성
+
 
 
 
