@@ -186,6 +186,82 @@ docker run -dit \
   - 소유 그룹: agent-core
   - 변경 목적: admin과 dev만 로그에 접근하도록 구성
 
+  <참고 : 디렉토리 구성도>
+  /
+├── home/
+│   ├── agent-admin/
+│   │   └── agent-app/
+│   │       ├── upload_files/
+│   │       ├── api_keys/
+│   │       └── bin/
+│   ├── agent-dev/
+│   └── agent-test/
+│
+├── etc/
+│
+└── var/
+    └── log/
+        └── agent-app/
+
+사용자 홈 디렉토리
+디렉토리	소유자	소유 그룹
+/	root	root
+/home	root	root
+/home/agent-admin	agent-admin	agent-admin
+/home/agent-dev	agent-dev	agent-dev
+/home/agent-test	agent-test	agent-test
+
+애플리케이션 관련 디렉토리
+디렉토리	소유자	소유 그룹
+agent-app	agent-admin	agent-common
+├─ upload_files	agent-admin	agent-common
+├─ api_keys	agent-admin	agent-core
+└─ bin	agent-dev	agent-core
+
+로그 관련 디렉토리
+디렉토리	소유자	소유 그룹
+/var	root	root
+/var/log	root	root
+/var/log/agent-app	agent-admin	agent-core
+
+### 8) acl 설정
+- acl : Access Control List 
+- chmod로 기본 소유자 및 그룹을 사용자로 등록한 것 외에 특정 사용자나 그룹에게 권한을 별도로 부여할 때 사용
+- 예시 명령어 : setfacl -d -m u::rwx,g::rwx,g:agent-common:rwx,m::rwx,o::--- /home/agent-admin/agent-app/upload_files
+  - setfacl	: Set File Access Control List
+  - -d : Default. 기본 상속 ACL 설정
+  - -m : Modify. ACL 수정
+  - u::rwx : User. 소유자 권한
+  - g::rwx : Group. 소유 그룹 권한
+  - g:agent-common:rwx : agent-common 그룹의 권한
+  - m::rwx : Mask. 그룹 및 추가 ACL의 최대 유효 권한
+  - o::--- : Other. 기타 사용자 권한 제거
+  - ,	: 각각의 ACL 설정 항목 구분
+
+  ### 9) 환경변수 설정
+  - agent로 시작하는 항목 조회 명령어 : env | grep '^AGENT_'
+  - env : Environment. 현재 환경 변수 출력
+  - \| : Pipe. 앞 명령어의 결과를 뒤 명령어로 전달
+  - grep : 특정 패턴에 해당하는 문자열 검색
+  - ^	: 문자열의 시작 위치
+  - AGENT_ : 검색할 문자열
+
+- 환경변수 설정 명령어
+  - export AGENT_HOME=/home/agent-admin/agent-app
+  - export AGENT_PORT=15034
+  - export AGENT_UPLOAD_DIR="$AGENT_HOME/upload_files"
+  - export AGENT_KEY_PATH="$AGENT_HOME/api_keys/t_secret.key"
+  - export AGENT_LOG_DIR=/var/log/agent-app
+
+ ### 10) 보안키 생성
+ - 생성 명령어 : printf '%s\n' 'agent_api_key_test' > "$AGENT_KEY_PATH"
+ printf	Print Formatted. 지정된 형식으로 문자열 출력
+%s	String. 문자열 출력 형식
+\n	Newline. 줄바꿈
+agent_api_key_test	과제에서 사용할 테스트용 키 값
+>	출력 내용을 파일에 저장. 기존 파일이 있다면 덮어씀
+$AGENT_KEY_PATH	앞서 설정한 키 파일의 전체 경로 
+
 
 
 
