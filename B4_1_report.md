@@ -58,9 +58,9 @@ SSH 프로세스가 TCP 20022 포트에서 대기하는 것을 확인하였다.
 증거 자료
 
 - [ ] SSH 설정값 확인 화면
-![SSH 설정 확인](evidence/02_1_ssh설정_roor계정설정.png)
+![SSH 설정 확인](evidence/02_1_ssh설정_roor계정설정.png)
 - [ ] SSH 20022 포트 리슨 화면
-![SSH 설정 확인](evidence/02_2_ssh실행및설정확인.png)
+![SSH 설정 확인](evidence/02_2_ssh실행및설정확인.png)
 
 ### 2.2 UFW 방화벽 설정
 
@@ -94,7 +94,7 @@ Docker의 호스트 포트 연결은 Mac의 127.0.0.1로 제한하였다. 실제
 증거 자료
 
 - [ ] UFW 활성화 및 허용 규칙 화면
-![ufw 설정 확인](evidence/03_ufw설정및활성화.png)
+![ufw 설정 확인](evidence/03_ufw설정및활성화.png)
 
 ## 3. 계정·그룹·디렉토리 권한 구성
 
@@ -119,7 +119,7 @@ id agent-test
 증거 자료
 
 - [ ] 계정별 그룹 소속 확인 화면
-![계정 설정 확인](evidence/04_계정및그룹생성.png)
+![계정 설정 확인](evidence/04_계정및그룹생성.png)
 
 ### 3.2 디렉토리 구조
 
@@ -200,12 +200,12 @@ getfacl -p /home/agent-admin/agent-app/api_keys /home/agent-admin/agent-app/uplo
 증거 자료
 
 - [ ] 디렉토리 소유자·그룹·권한 화면
-![디렉토리 설정 확인](evidence/05_2_설정확인1.png)
+![디렉토리 설정 확인](evidence/05_2_설정확인1.png)
 - [ ] ACL 확인 화면
-![권한 및 acl 설정](evidence/05_1_디렉토리_권한_acl설정.png)
-![acl 확인](evidence/05_3_설정확인2.png)
+![권한 및 acl 설정](evidence/05_1_디렉토리_권한_acl설정.png)
+![acl 확인](evidence/05_3_설정확인2.png)
 - [ ] API 키·공유·로그 폴더 권한 화면
-![api 키_공유_로그 폴더 권한 확인](evidence/05_3_설정확인2.png)
+![api 키_공유_로그 폴더 권한 확인](evidence/05_3_설정확인2.png)
 
 ## 4. 애플리케이션 실행 환경 구성
 
@@ -302,15 +302,15 @@ Python 앱이 0.0.0.0:15034에서 LISTEN 상태인 것을 확인하였다.
 증거 자료
 
 - [ ] 환경 변수 적용 화면
-![환경변수 확인](evidence/07_환경변수설정.png)
+![환경변수 확인](evidence/07_환경변수설정.png)
 - [ ] 키 파일 소유자·그룹·권한 화면
-![키 파일 권한 확인](evidence/06_api_key작성및권한설정.png)
+![키 파일 권한 확인](evidence/06_api_key작성및권한설정.png)
 - [ ] agent-admin 계정 확인 화면
-![일반 계정 앱 실행 확인](evidence/10_2계정변경및앱실행.png)
+![일반 계정 앱 실행 확인](evidence/10_2계정변경및앱실행.png)
 - [ ] Boot Sequence 5단계 [OK] 및 Agent READY 화면
-![Boot Sequence 출력](evidence/10_1_app실행_수정.png)
+![Boot Sequence 출력](evidence/10_1_app실행_수정.png)
 - [ ] Python 앱 15034 포트 리슨 화면
-![포트 리슨 확인](evidence/10_3_터미널2_네트워크상태조회.png)
+![포트 리슨 확인](evidence/10_3_터미널2_네트워크상태조회.png)
 
 ## 5. 시스템 관제 자동화
 
@@ -449,13 +449,13 @@ tail -n 3 /var/log/agent-app/monitor.log
 증거 자료
 
 - [ ] monitor.sh 소유자·그룹·750 권한 화면
-![포트 리슨 확인](evidence/11_2_모니터파일권한설정.png)
+![포트 리슨 확인](evidence/11_2_모니터파일권한설정.png)
 
 - [ ] monitor.sh 수동 실행 결과
-![포트 리슨 확인](evidence/13_모니터파일최초실행및결과.png)
+![포트 리슨 확인](evidence/13_모니터파일최초실행및결과.png)
 
 - [ ] monitor.log 최근 기록 화면 (누적된 기록과 동일한 화면)
-![포트 리슨 확인](evidence/14_4_로그누적기록.png)
+![포트 리슨 확인](evidence/14_4_로그누적기록.png)
 
 ## 6. cron 자동 실행
 
@@ -504,9 +504,9 @@ crontab -u agent-admin -l
 증거 자료
 
 - [ ] agent-admin crontab 등록 화면
-![admin cron 등록 확인](evidence/14_1_cron예약설정및실행누적기록.png)
+![admin cron 등록 확인](evidence/14_1_cron예약설정및실행.png)
 - [ ] 1분 간격으로 누적된 로그 화면
-![로그 누적 확인](evidence/14_4_로그누적기록.png)
+![로그 누적 확인](evidence/14_4_로그누적기록.png)
 
 ## 7. 수행 결과 및 운영 시 참고사항
 
