@@ -67,7 +67,7 @@ def main() -> None:
     print(f"  listening on {address[0]}:{address[1]}")
     print_step(4, "네트워크 바인딩")
 
-    print("[5/5] 서비스 시작")
+    print_step(5, "서비스 시작")
     print("Agent READY")
     try:
         server.serve_forever(poll_interval=0.5)
