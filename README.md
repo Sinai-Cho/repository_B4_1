@@ -1,339 +1,460 @@
 # Agent 보안 및 모니터링 환경 구성 문서
 
-## 1. 개요
+## 1. 프로젝트 개요
 
-본 문서는 Ubuntu Linux 환경에서 다음을 구성하는 절차와 증거를 정리한 문서이다.
+Ubuntu 컨테이너에서 서버 보안 설정을 구성하고, Python 애플리케이션의 상태를 Bash 스크립트로 자동 관제하는 실습이다.
 
-- SSH 포트 변경 및 Root 원격 접속 차단
-- UFW 방화벽 활성화 및 필요한 포트만 허용
-- 역할 기반 계정 및 그룹 생성
-- 공유/보안 디렉토리 분리와 ACL 적용
-- 환경 변수 고정 및 애플리케이션 실행
-- 시스템 상태 모니터링 스크립트 작성
-- crontab 기반 자동 실행
+### 주요 목표
 
-이 문서는 운영 보안 기본 원칙을 정리하고, 실습 환경에서 확인 가능한 증거 자료를 남기는 데 목적이 있다.
+- SSH 포트 변경 및 Root 원격 로그인 차단
+- UFW를 이용한 인바운드 포트 제한
+- 계정·그룹·ACL을 이용한 접근 권한 분리
+- 환경 변수 및 API 키 파일 구성
+- 일반 계정으로 Python 앱 실행
+- 시스템 상태 수집 및 로그 기록
+- cron을 이용한 매분 자동 실행
 
-## 2. 구성 목표
+## 2. 실습 환경
 
-- SSH 기본 포트를 20022로 변경하고, root 원격 로그인을 비활성화한다.
-- 인바운드 허용 포트를 20022/tcp, 15034/tcp만 허용하도록 방화벽을 구성한다.
-- 계정과 그룹을 역할별로 분리하고, 최소 권한 원칙을 적용한다.
-- API 키 및 로그 디렉토리를 별도 보안 구역으로 분리한다.
-- 애플리케이션 환경 변수를 고정하여 실행 경로와 포트, 키 파일, 로그 경로를 일관되게 유지한다.
-- monitor.sh를 실행해 프로세스, 포트, CPU, 메모리, 디스크 상태를 수집하고 로그에 기록한다.
-- cron에 등록해 1분마다 자동으로 점검하도록 구성한다.
+| 항목 | 구성 |
+|---|---|
+| 호스트 OS | macOS |
+| 가상 환경 | Docker Desktop |
+| 컨테이너 이름 | agent-b4-1 |
+| Linux 배포판 | Ubuntu 22.04 |
+| SSH 포트 | 20022/tcp |
+| 앱 포트 | 15034/tcp |
+| 방화벽 | UFW |
+| 앱 실행 언어 | Python 3 |
+| 관제 스크립트 | Bash |
+| 자동 실행 | cron |
+| 편집 환경 | VS Code |
 
-## 3. 예상 디렉토리 구조
+## 3. 저장소 구조
 
-```bash
-/home/agent-admin/agent-app/
-├── api_keys/
-│   └── t_secret.key
-├── bin/
-│   └── monitor.sh
-├── upload_files/
+```text
+repository_B4_1/
+├── README.md
+├── B4_1_report.md
 ├── agent_app.py
-└── .env
-/var/log/agent-app/
-└── monitor.log
+├── monitor.sh
+└── evidence/
+    ├── SSH 설정 증거
+    ├── UFW 설정 증거
+    ├── 계정 및 ACL 증거
+    ├── 앱 실행 증거
+    └── cron 및 로그 증거
 ```
 
-## 4. 주요 설정 기록
+| 파일 | 역할 |
+|---|---|
+| README.md | 프로젝트 구성 및 실행 방법 |
+| B4_1_report.md | 요구사항 수행 내역서 |
+| agent_app.py | Python 애플리케이션 |
+| monitor.sh | 시스템 관제 및 로그 기록 |
+| evidence/ | 실습 증거 이미지 |
 
-아래 명령은 실습 환경에서 실행한 핵심 설정 기록이다.
+## 4. 서버 보안 설정
 
-### 4.1 SSH 보안 설정
+### 4.1 SSH 설정
 
-```bash
-sudo sed -i 's/^#\?Port .*/Port 20022/' /etc/ssh/sshd_config
-sudo sed -i 's/^#\?PermitRootLogin .*/PermitRootLogin no/' /etc/ssh/sshd_config
-sudo systemctl restart ssh
+SSH 추가 설정 파일을 작성하였다.
+
+```text
+/etc/ssh/sshd_config.d/00-agent-hardening.conf
 ```
 
-검증 명령:
+설정 내용
+
+```text
+Port 20022
+PermitRootLogin no
+```
+
+설정값과 서비스 상태 확인 명령어
 
 ```bash
-sudo sshd -T | grep -E 'port|permitrootlogin'
+/usr/sbin/sshd -t
+/usr/sbin/sshd -T | grep -E '^(port|permitrootlogin) '
+service ssh start
 ss -tulnp | grep sshd
 ```
 
-필수 확인 항목:
+확인 항목
 
-- Port 20022
-- PermitRootLogin no
-- sshd가 20022/tcp에서 리슨 중
+- SSH 포트 20022
+- Root 원격 로그인 차단
+- sshd의 TCP 20022 LISTEN 상태
 
-### 4.2 방화벽(UFW) 설정
+### 4.2 UFW 방화벽 설정
 
-```bash
-sudo apt-get update
-sudo apt-get install -y ufw
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
-sudo ufw allow 20022/tcp
-sudo ufw allow 15034/tcp
-sudo ufw --force enable
-sudo ufw status verbose
-```
-
-검증 명령:
+인바운드 기본 정책을 차단하고 필요한 TCP 포트만 허용하였다.
 
 ```bash
-sudo ufw status
+ufw allow 20022/tcp
+ufw allow 15034/tcp
+ufw default deny incoming
+ufw --force enable
+ufw status verbose
 ```
 
-이 때 허용 목록은 다음만 남아 있어야 한다.
+| 포트 | 용도 | 정책 |
+|---|---|---|
+| 20022/tcp | SSH | 허용 |
+| 15034/tcp | Python 앱 | 허용 |
+| 기타 인바운드 | 미허용 통신 | 기본 차단 |
 
-- 20022/tcp
-- 15034/tcp
+Docker에서는 호스트 포트 연결 설정과 컨테이너 내부 방화벽이 함께 통신에 영향을 준다.
 
-### 4.3 계정 및 그룹 생성
+## 5. 계정·그룹·권한 구성
 
-```bash
-sudo groupadd agent-common
-sudo groupadd agent-core
-sudo useradd -m -s /bin/bash agent-admin
-sudo useradd -m -s /bin/bash agent-dev
-sudo useradd -m -s /bin/bash agent-test
-sudo usermod -a -G agent-common agent-admin
-sudo usermod -a -G agent-core agent-admin
-sudo usermod -a -G agent-common agent-dev
-sudo usermod -a -G agent-core agent-dev
-sudo usermod -a -G agent-common agent-test
-```
+### 5.1 계정 및 그룹
 
-검증 명령:
+| 계정 | 역할 | agent-common | agent-core |
+|---|---|---|---|
+| agent-admin | 운영 및 cron 실행 | 포함 | 포함 |
+| agent-dev | 개발 및 스크립트 관리 | 포함 | 포함 |
+| agent-test | QA 및 공유 폴더 테스트 | 포함 | 제외 |
+
+계정별 그룹 소속 확인
 
 ```bash
 id agent-admin
 id agent-dev
 id agent-test
-getent group agent-common
-getent group agent-core
 ```
 
-### 4.4 디렉토리 및 권한 구성
+### 5.2 디렉토리 구성
 
-```bash
-sudo mkdir -p /home/agent-admin/agent-app/upload_files
-sudo mkdir -p /home/agent-admin/agent-app/api_keys
-sudo mkdir -p /var/log/agent-app
-sudo chown -R agent-admin:agent-admin /home/agent-admin/agent-app
-sudo chgrp agent-common /home/agent-admin/agent-app/upload_files
-sudo chmod 2775 /home/agent-admin/agent-app/upload_files
-sudo chgrp agent-core /home/agent-admin/agent-app/api_keys
-sudo chmod 750 /home/agent-admin/agent-app/api_keys
-sudo chgrp agent-core /var/log/agent-app
-sudo chmod 750 /var/log/agent-app
+컨테이너 내부 경로는 다음과 같다.
+
+```text
+/home/agent-admin/
+└── agent-app/
+    ├── agent_app.py
+    ├── upload_files/
+    ├── api_keys/
+    │   └── t_secret.key
+    └── bin/
+        └── monitor.sh
+
+/var/log/agent-app/
+├── monitor.log
+└── monitor.lock
 ```
 
-ACL을 사용할 경우:
+### 5.3 폴더 권한
 
-```bash
-sudo setfacl -m g:agent-common:rwx /home/agent-admin/agent-app/upload_files
-sudo setfacl -m g:agent-core:rwx /home/agent-admin/agent-app/api_keys
-sudo setfacl -m g:agent-core:rwx /var/log/agent-app
-```
+| 폴더 | 소유자 | 소유 그룹 | 권한 |
+|---|---|---|---|
+| upload_files | agent-admin | agent-common | 2770 |
+| api_keys | agent-admin | agent-core | 2770 |
+| bin | agent-dev | agent-core | 2750 |
+| /var/log/agent-app | agent-admin | agent-core | 2770 |
 
-검증 명령:
+SGID를 적용하여 새 파일과 하위 폴더가 부모 폴더의 소유 그룹을 상속하도록 구성하였다.
+
+권한 확인
 
 ```bash
 ls -ld /home/agent-admin/agent-app/upload_files
 ls -ld /home/agent-admin/agent-app/api_keys
+ls -ld /home/agent-admin/agent-app/bin
 ls -ld /var/log/agent-app
-getfacl -p /home/agent-admin/agent-app/upload_files
-getfacl -p /home/agent-admin/agent-app/api_keys
 ```
 
-### 4.5 환경 변수 설정
+### 5.4 ACL 설정
+
+공유 그룹이 필요한 하위 폴더까지 접근할 수 있도록 상위 디렉토리에 통과 권한을 부여하였다.
 
 ```bash
-sudo tee /etc/profile.d/agent-env.sh >/dev/null <<'EOF'
-export AGENT_HOME=/home/agent-admin/agent-app
-export AGENT_PORT=15034
-export AGENT_UPLOAD_DIR=$AGENT_HOME/upload_files
-export AGENT_KEY_PATH=$AGENT_HOME/api_keys/t_secret.key
-export AGENT_LOG_DIR=/var/log/agent-app
-EOF
+setfacl -m g::---,g:agent-common:--x,o::--- /home/agent-admin
+setfacl -m g::---,g:agent-common:--x,o::--- /home/agent-admin/agent-app
 ```
 
-검증:
+ACL 확인
 
 ```bash
-source /etc/profile.d/agent-env.sh
-echo $AGENT_HOME
-echo $AGENT_PORT
+getfacl /home/agent-admin /home/agent-admin/agent-app
 ```
 
-### 4.6 키 파일 생성
+| 권한 | 의미 |
+|---|---|
+| r | 읽기 |
+| w | 쓰기 |
+| x | 파일 실행 또는 폴더 통과 |
+| s | SGID가 설정된 그룹 통과 권한 |
+
+상위 폴더의 통과 권한을 부여하고, API 키와 로그 폴더의 접근 권한은 agent-core로 제한하였다.
+
+## 6. 애플리케이션 실행
+
+### 6.1 환경 변수
+
+환경 변수는 로그인 셸에서 불러올 수 있도록 다음 파일에 저장하였다.
+
+```text
+/etc/profile.d/agent-app.sh
+```
+
+| 환경 변수 | 값 |
+|---|---|
+| AGENT_HOME | /home/agent-admin/agent-app |
+| AGENT_PORT | 15034 |
+| AGENT_UPLOAD_DIR | $AGENT_HOME/upload_files |
+| AGENT_KEY_PATH | $AGENT_HOME/api_keys/t_secret.key |
+| AGENT_LOG_DIR | /var/log/agent-app |
+
+환경 변수 확인
 
 ```bash
-sudo mkdir -p /home/agent-admin/agent-app/api_keys
-sudo bash -c 'printf "%s\n" "agent_api_key_test" > /home/agent-admin/agent-app/api_keys/t_secret.key'
-sudo chown agent-admin:agent-core /home/agent-admin/agent-app/api_keys/t_secret.key
-sudo chmod 640 /home/agent-admin/agent-app/api_keys/t_secret.key
+su - agent-admin -c 'env | grep "^AGENT_"'
 ```
 
-### 4.7 애플리케이션 실행
+### 6.2 API 키 파일
 
-일반 사용자 계정에서 실행하도록 구성한다.
+테스트 키 파일은 다음 경로에 생성하였다.
+
+```text
+/home/agent-admin/agent-app/api_keys/t_secret.key
+```
+
+소유자와 그룹 및 권한 확인
+
+```bash
+stat -c '%A %a %U %G %n' /home/agent-admin/agent-app/api_keys/t_secret.key
+```
+
+확인 결과
+
+```text
+-rw-rw---- 660 agent-admin agent-core
+```
+
+### 6.3 Python 앱 실행
+
+앱 파일의 소유자와 권한을 설정하였다.
+
+```bash
+chown agent-admin:agent-core /home/agent-admin/agent-app/agent_app.py
+chmod 640 /home/agent-admin/agent-app/agent_app.py
+```
+
+일반 계정으로 전환한 후 앱을 실행하였다.
 
 ```bash
 su - agent-admin
-cd $AGENT_HOME
-python3 agent_app.py
 ```
-
-기대 결과:
-
-- Boot Sequence 5단계가 모두 [OK]
-- 마지막 줄에 Agent READY 출력
-- 0.0.0.0:15034에서 LISTEN 상태
-
-검증:
 
 ```bash
-ss -tulnp | grep 15034
+whoami
 ```
-
-## 5. 필수 증거 자료 체크리스트
-
-다음은 과제 수행 시 반드시 확인해야 하는 증거 자료 목록이다.
-
-### 5.1 SSH 포트 변경 및 Root 원격 접속 차단
-
-- `/etc/ssh/sshd_config`에서 `Port 20022` 확인
-- `/etc/ssh/sshd_config`에서 `PermitRootLogin no` 확인
-- `ss -tulnp | grep sshd`에서 `*:20022` 확인
-
-### 5.2 방화벽 활성화 및 허용 포트 확인
-
-- `sudo ufw status`를 통해 방화벽 활성 여부 확인
-- 허용 포트: `20022/tcp`, `15034/tcp`만 허용됨을 확인
-
-### 5.3 계정/그룹 생성 확인
-
-- `id agent-admin`
-- `id agent-dev`
-- `id agent-test`
-- `getent group agent-common`
-- `getent group agent-core`
-
-### 5.4 디렉토리 및 권한 확인
-
-- `ls -ld $AGENT_HOME`
-- `ls -ld $AGENT_HOME/upload_files`
-- `ls -ld $AGENT_HOME/api_keys`
-- `ls -ld /var/log/agent-app`
-- `getfacl` 결과로 ACL 확인
-
-### 5.5 앱 부트 시퀀스 및 READY 확인
-
-- Boot Sequence 5단계 모두 [OK]
-- 마지막에 `Agent READY` 출력
-
-### 5.6 monitor.sh 실행 결과
 
 ```bash
-bash /home/agent-admin/agent-app/bin/monitor.sh
+python3 "$AGENT_HOME/agent_app.py"
 ```
 
-기대 결과:
+Boot Sequence 확인 결과
 
-- 프로세스 상태 확인
-- 포트 15034 확인
-- CPU / MEM / DISK 사용률 확인
-- 경고 메시지 출력 여부 확인
+```text
+[1/5] 환경 변수 확인 [OK]
+[2/5] 키 파일 확인 [OK]
+[3/5] 디렉토리 준비 [OK]
+[4/5] 네트워크 바인딩 [OK]
+[5/5] 서비스 시작 [OK]
+Agent READY
+```
 
-### 5.7 로그 파일 누적 기록 확인
+제공 앱의 5단계 출력에도 [OK]가 표시되도록 기존 print_step 함수를 사용하였다.
+
+### 6.4 앱 포트 확인
+
+Mac 터미널에서 실행하였다.
 
 ```bash
-tail -n 20 /var/log/agent-app/monitor.log
-ls -lh /var/log/agent-app
+docker exec -u agent-admin agent-b4-1 ss -ltnp
 ```
 
-기대 결과:
+TCP 15034 포트가 LISTEN 상태이며 Python 프로세스가 해당 포트를 사용하는 것을 확인하였다.
 
-- 타임스탬프와 점검 결과가 로그에 누적됨
-- 최근 마지막 라인이 정상적으로 추가 됨
+## 7. 시스템 관제
 
-### 5.8 cron 자동 실행 확인
+### 7.1 monitor.sh
+
+저장소의 `monitor.sh`는 컨테이너 내부에서 다음 위치에 배치하였다.
+
+```text
+/home/agent-admin/agent-app/bin/monitor.sh
+```
+
+| 항목 | 설정 |
+|---|---|
+| 소유자 | agent-dev |
+| 소유 그룹 | agent-core |
+| 권한 | 750 |
+| 실행 계정 | agent-admin |
+
+권한 및 문법 확인
 
 ```bash
-sudo crontab -u agent-admin -l
+ls -l /home/agent-admin/agent-app/bin/monitor.sh
+bash -n /home/agent-admin/agent-app/bin/monitor.sh
 ```
 
-예시:
+### 7.2 점검 항목
 
-```cron
-*/1 * * * * /home/agent-admin/agent-app/bin/monitor.sh >> /var/log/agent-app/monitor.log 2>&1
+| 항목 | 점검 방법 |
+|---|---|
+| 프로세스 | pgrep으로 agent_app.py 확인 |
+| 포트 | ss로 TCP 15034 LISTEN 확인 |
+| 방화벽 | UFW 활성 상태 확인 |
+| CPU | /proc/stat의 두 시점 값 비교 |
+| 메모리 | free 사용 |
+| 디스크 | df -P / 사용 |
+
+프로세스 또는 포트 확인에 실패하면 종료 코드 1로 종료한다.
+
+방화벽 상태 조회 실패 또는 비활성 상태에서는 경고를 출력하고 나머지 점검을 계속한다.
+
+### 7.3 자원 경고 기준
+
+| 항목 | 경고 기준 |
+|---|---|
+| CPU | 20% 초과 |
+| 메모리 | 10% 초과 |
+| 디스크 | 80% 초과 |
+
+임계값을 초과하면 `[WARNING]`을 출력한다.
+
+### 7.4 UFW 조회 권한
+
+agent-admin이 UFW 상태를 조회할 수 있도록 제한된 sudo 규칙을 설정하였다.
+
+설정 파일
+
+```text
+/etc/sudoers.d/agent-ufw-status
 ```
 
-1분 뒤 다시 확인:
+설정 내용
+
+```text
+agent-admin ALL=(root) NOPASSWD: /usr/sbin/ufw status
+```
+
+설정 확인
+
+```bash
+visudo -cf /root/agent-ufw-status
+```
+
+조회 권한 검증
+
+```bash
+su - agent-admin -c 'sudo -n /usr/sbin/ufw status'
+```
+
+이 규칙은 UFW 상태 조회 명령만 허용한다.
+
+### 7.5 수동 실행
+
+```bash
+su - agent-admin -c '/home/agent-admin/agent-app/bin/monitor.sh'
+```
+
+실행 결과 예시
+
+```text
+[2026-12-19 12:56:59] PID:4146 PROCESS:agent_app.py PORT:15034 CPU:0.00% MEM:3.04% DISK_USED:1%
+```
+
+### 7.6 로그 기록 및 회전
+
+로그 파일 위치
+
+```text
+/var/log/agent-app/monitor.log
+```
+
+최근 로그 확인
 
 ```bash
 tail -n 5 /var/log/agent-app/monitor.log
 ```
 
-로그가 증가하면 cron 자동 실행이 정상 동작한 것이다.
+로그 관리 정책
 
-## 6. monitor.sh 동작 원리
+- 현재 로그가 약 10MiB를 초과하기 전에 회전
+- 현재 로그를 포함해 최대 10개 로그 파일 유지
+- flock으로 동시 기록 충돌 방지
 
-`monitor.sh`는 Bash 기반으로 작성되며, 다음 항목을 점검한다.
+프로세스와 포트 점검에 실패하면 현재 구현은 로그 기록 전에 종료한다.
 
-- `agent_app.py` 프로세스 상태 확인
-- 포트 15034 LISTEN 상태 확인
-- UFW/firewalld 활성 여부 확인
-- CPU 사용률
-- 메모리 사용률
-- 루트 파티션 디스크 사용률
-- 임계값 초과 시 경고 표시
-- 결과를 `/var/log/agent-app/monitor.log`에 기록
+로그 회전 로직은 구현했으며 실제 최대 용량에 도달하는 회전 시험은 별도로 필요하다.
 
-로그 형식은 다음과 같다.
+## 8. cron 자동 실행
 
-```text
-[YYYY-MM-DD HH:MM:SS] PID:1234 CPU:12% MEM:33% DISK_USED:58%
-```
-
-## 7. 로그 파일 용량 관리
-
-로그를 계속 누적하면 파일 크기가 커질 수 있으므로, 아래와 같은 정책을 적용한다.
-
-- 10MB 이상이면 이전 로그를 압축/회전
-- 최대 10개 파일 유지
-- 불필요한 오래된 로그는 삭제
-
-예시:
+### 8.1 cron 서비스 시작
 
 ```bash
-sudo logrotate -d /etc/logrotate.d/agent-app
+service cron start
 ```
 
-또는 monitor.sh 내부에서 파일 크기 기준으로 로테이션을 수행할 수 있다.
+### 8.2 crontab 등록
 
-## 8. 보안 원칙 정리
+agent-admin의 crontab에 다음 작업을 등록하였다.
 
-- SSH 포트 변경과 root 원격 로그인을 막는 것은 기본 보안이다.
-- 방화벽에서 필요한 포트만 열어두면 공격 표면이 줄어든다.
-- 역할 기반 계정과 그룹, ACL은 권한 분리를 통해 보안 사고 범위를 최소화한다.
-- 환경 변수와 키 파일 경로를 고정하면 잘못된 실행 경로로 인한 장애를 막을 수 있다.
-- cron과 로그 통합은 운영 상태를 자동으로 추적할 수 있도록 한다.
+```cron
+* * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>&1
+```
 
-## 9. 실행 권장 단계
+별표 5개는 분, 시, 일, 월, 요일을 의미한다.
 
-1. `setup.sh`를 root 권한으로 실행한다.
-2. `agent-admin` 계정으로 로그인한다.
-3. `agent_app.py`를 실행한다.
-4. `monitor.sh`를 수동으로 실행한다.
-5. cron 등록 후 1분 뒤 로그 증가를 확인한다.
+모든 항목을 별표로 지정하여 매분 실행되도록 설정하였다.
 
-## 10. 제출 포인트 요약
+등록 확인
 
-- 요구사항 수행 내역서: 본 문서
-- 자동화 스크립트: `bin/monitor.sh`
-- 보안 설정 스크립트: `setup.sh`
-- 앱 샘플: `agent_app.py`
+```bash
+crontab -u agent-admin -l
+```
 
-본 문서는 실습 환경을 기준으로 작성되었고, 실제 Linux 서버에서 적용 시 환경에 맞게 경로와 사용자 이름을 조정하면 된다.
+### 8.3 자동 실행 확인
+
+```bash
+sleep 70 && tail -n 3 /var/log/agent-app/monitor.log
+```
+
+약 1분 간격으로 로그가 누적되는 것을 확인하였다.
+
+cron의 표준 출력과 오류 출력은 /dev/null로 전달된다. 정상 점검 결과는 스크립트가 monitor.log에 직접 기록한다.
+
+## 9. 수행 결과
+
+| 항목 | 결과 |
+|---|---|
+| SSH 포트 변경 | 확인 완료 |
+| Root 원격 로그인 차단 설정 | 확인 완료 |
+| UFW 활성화 | 확인 완료 |
+| 계정·그룹 생성 | 완료 |
+| 디렉토리 권한 및 ACL | 설정 확인 완료 |
+| 환경 변수 및 API 키 파일 | 확인 완료 |
+| Python 앱 실행 | Agent READY 확인 |
+| TCP 15034 리슨 | 확인 완료 |
+| monitor.sh 실행 | 정상 기록 확인 |
+| 로그 회전 | 로직 구현 완료 |
+| cron 매분 실행 | 로그 누적 확인 |
+
+컨테이너를 재시작한 경우 SSH, cron 및 Python 앱의 실행 상태를 다시 확인해야 한다.
+
+## 10. 증거 자료
+
+설정 명령어와 실행 결과는 [B4_1_report.md](B4_1_report.md)에 정리하였다.
+
+증거 이미지는 [evidence](evidence/) 폴더에 저장하였다.
+
+## 11. 제출 파일
+
+- [B4_1_report.md](B4_1_report.md) — 요구사항 수행 내역서
+- [monitor.sh](monitor.sh) — 관제 자동화 스크립트
+- [agent_app.py](agent_app.py) — Python 실습 앱
+- [evidence/](evidence/) — 증거 이미지
