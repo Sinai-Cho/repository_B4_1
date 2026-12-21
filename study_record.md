@@ -135,7 +135,6 @@ install -d -o agent-admin -g agent-core -m 2770 /var/log/agent-app
 install -d -o agent-admin -g agent-common -m 2770 /home/agent-admin/agent-app/upload_files
 install -d -o agent-admin -g agent-core -m 2770 /home/agent-admin/agent-app/api_keys
 install -d -o agent-dev -g agent-core -m 2750 /home/agent-admin/agent-app/bin
-~~~
 
 su -는 해당 계정의 로그인 환경을 불러오고 -c는 지정한 명령을 실행한다.
 
@@ -264,6 +263,13 @@ bash -n /home/agent-admin/agent-app/bin/monitor.sh
 | 디스크 | 80% 초과 |
 | UFW | 비활성 또는 조회 실패 |
 
+- pgrep : 실행 중인 프로세스를 검색하여 해당 프로세스의 PID(Process ID)를 반환하는 명령어. ps로도 프로세스 조회 가능하지만 pgrep 를 사용하면 조건에 맞는 프로그램의 pid를 직접 반환한다.
+- ss : 네트워크 소켓 상태를 확인하는 명령어.(포트확인용)
+- sudo : 방화벽 확인용. 관리자 권한으로 명령어를 실행하는 명령어로, root 계정에만 있는 ufw 확인 권한을 한시적으로 비번없이 admin 계정이 확인할 수 있도록 처리.
+- proc/stat : cpu 사용량 검출용. 
+- free : 메모리 사용현황 조회하는 명령어
+- df : disk free. 파일시스템의 전체 용량, 사용량,, 남은 용량 등을 조회하는 명령어. 
+
 ## 10. UFW 조회 권한 위임
 
 Ubuntu 컨테이너의 root 계정에서 제한된 sudo 규칙을 준비하고 검사한 후 적용했다.
@@ -338,14 +344,3 @@ sleep 70 && tail -n 3 /var/log/agent-app/monitor.log
 
 sleep은 70초 대기한다. &&는 앞 명령이 성공하면 다음 명령을 실행한다. tail -n 3은 최근 3줄을 표시한다. 약 1분 간격으로 기록이 늘어나는지 확인한다.
 
-## 13. 스크립트 제출본 복사
-
-Mac 터미널에서 실행한 컨테이너의 스크립트를 저장소로 복사한다.
-
-~~~bash
-docker cp agent-b4-1:/home/agent-admin/agent-app/bin/monitor.sh ~/repository_B4_1/monitor.sh
-~~~
-
-docker cp는 컨테이너와 Mac 사이에서 파일을 복사한다. 위 명령은 대상 파일을 덮어쓸 수 있으므로 저장소의 수정 내역을 먼저 확인한다.
-
-수행 결과와 증거 화면은 B4_1_report.md 및 evidence/에서 확인한다.
